@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Monthly Sellings - Garment Studio{% endblock %}
+{% block page_title %}Monthly Garment Sellings{% endblock %}
+{% block page_subtitle %}Record garment sales, track buyer payments, and download sellings reports{% endblock %}
+
+{% block header_actions %}
+<a href="/download/sales?format=xlsx" class="btn btn-success btn-sm">
+    <i class="bi bi-file-earmark-excel me-1"></i>Download Sellings (.xlsx)
+</a>
+<a href="/download/sales?format=csv" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-filetype-csv me-1"></i>CSV
+</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-12 col-lg-4">
+        <div class="dash-card p-4">
+            <h6 class="fw-bold mb-3"><i class="bi bi-bag-plus text-success me-2"></i>Record New Sale</h6>
+            <form id="salesPageForm">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Sale Date</label>
+                    <input type="date" id="spDate" class="form-control" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Garment / Product</label>
+                    <input type="text" id="spProduct" list="spProductList" class="form-control" placeholder="Enter or choose garment product" required>
+                    <datalist id="spProductList">
+                        {% for p in dashboard_data.filters.products %}
+                        <option value="{{ p }}"></option>
+                        {% endfor %}
+                    </datalist>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Buyer / Client</label>
+                    <input type="text" id="spBuyer" class="form-control" placeholder="Client or store name">
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Quantity (pcs)</label>
+                        <input type="number" id="spQty" class="form-control" min="1" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">Unit Price (₹)</label>
+                        <input type="number" id="spPrice" class="form-control" min="0" step="0.01" required>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold">Payment Status</label>
+                    <select id="spStatus" class="form-select">
+                        <option value="Paid">Paid</option>
+                        <option value="Pending">Pending</option>
+                    </select>
+                </div>
+                <div class="alert alert-success py-2 d-flex justify-content-between align-items-center">
+                    <span class="small fw-semibold">Total Amount:</span>
+                    <strong id="spTotalPreview">₹0.00</strong>
+                </div>
+                <button type="submit" class="btn btn-success w-100">Save Sale</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-8">
+        <div class="dash-card p-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h6 class="fw-bold mb-0">Sellings Ledger</h6>
+                <input type="text" id="spSearch" class="form-control form-control-sm" style="max-width:240px;" placeholder="Search product, buyer...">
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Product</th>
+                            <th>Buyer</th>
+                            <th class="text-end">Qty</th>
+                            <th class="text-end">Unit Price</th>
+                            <th class="text-end">Total (₹)</th>
+                            <th class="text-center">Status</th>
+                            <th class="text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="spTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let salesList = {{ dashboard_data.sales_logs | tojson }};
+    const productRates = {{ dashboard_data.meta.product_rates | tojson }};
+
+    function escapeHtml(s) {
+        return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function renderSalesTable() {
+        const q = (document.getElementById('spSearch').value || '').toLowerCase();
+        const rows = salesList.filter(r => !q || `${r.date} ${r.product} ${r.buyer} ${r.status}`.toLowerCase().includes(q));
+        document.getElementById('spTableBody').innerHTML = rows.length
+            ? rows.map(r => {
+                const paid = String(r.status).toLowerCase() === 'paid';
+                return `
+                <tr>
+                    <td>${escapeHtml(r.date)}</td>
+                    <td><span class="badge bg-success-subtle text-success">${escapeHtml(r.product)}</span></td>
+                    <td>${escapeHtml(r.buyer)}</td>
+                    <td class="text-end">${Number(r.quantity).toLocaleString('en-IN')}</td>
+                    <td class="text-end">₹${Number(r.unit_price).toFixed(2)}</td>
+                    <td class="text-end fw-bold">₹${Number(r.total_amount).toFixed(2)}</td>
+                    <td class="text-center">
+                        <button class="status-pill border-0 ${paid ? 'status-paid' : 'status-pending'}" style="cursor:pointer" onclick="toggleSale(${r.sale_id})">${escapeHtml(r.status)}</button>
+                    </td>
+                    <td class="text-center">
+                        <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="removeSale(${r.sale_id})"><i class="bi bi-trash"></i></button>
+                    </td>
+                </tr>`;
+            }).join('')
+            : '<tr><td colspan="8" class="text-center text-muted py-4">No sales recorded yet.</td></tr>';
+    }
+
+    async function refreshSales() {
+        const res = await fetch('/api/dashboard');
+        const data = await res.json();
+        salesList = data.sales_logs || [];
+        renderSalesTable();
+    }
+
+    async function toggleSale(id) {
+        await fetch(`/api/sales/${id}/toggle`, { method: 'PATCH' });
+        await refreshSales();
+    }
+
+    async function removeSale(id) {
+        if (!confirm('Delete this sale record?')) return;
+        await fetch(`/api/sales/${id}`, { method: 'DELETE' });
+        await refreshSales();
+    }
+
+    function updateTotal() {
+        const q = Number(document.getElementById('spQty').value || 0);
+        const p = Number(document.getElementById('spPrice').value || 0);
+        document.getElementById('spTotalPreview').textContent = '₹' + (q * p).toFixed(2);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('spDate').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('spQty').addEventListener('input', updateTotal);
+        document.getElementById('spPrice').addEventListener('input', updateTotal);
+        document.getElementById('spSearch').addEventListener('input', renderSalesTable);
+        document.getElementById('spProduct').addEventListener('change', (e) => {
+            if (productRates[e.target.value] !== undefined && !document.getElementById('spPrice').value) {
+                document.getElementById('spPrice').value = productRates[e.target.value];
+                updateTotal();
+            }
+        });
+        document.getElementById('salesPageForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const res = await fetch('/api/sales', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    date: document.getElementById('spDate').value,
+                    product: document.getElementById('spProduct').value,
+                    buyer: document.getElementById('spBuyer').value,
+                    quantity: Number(document.getElementById('spQty').value),
+                    unit_price: Number(document.getElementById('spPrice').value),
+                    status: document.getElementById('spStatus').value
+                })
+            });
+            if (res.ok) {
+                e.target.reset();
+                document.getElementById('spDate').value = new Date().toISOString().slice(0, 10);
+                updateTotal();
+                await refreshSales();
+            } else {
+                const err = await res.json();
+                alert(err.error || 'Failed to save sale');
+            }
+        });
+        renderSalesTable();
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Garment Studio{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --sidebar-bg: #0f172a;
+            --sidebar-hover: #1e293b;
+            --sidebar-accent: #14b8a6;
+            --canvas-bg: #f1f5f9;
+            --card-bg: #ffffff;
+            --border-subtle: #e2e8f0;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+        }
+
+        body {
+            background-color: var(--canvas-bg);
+            color: var(--text-main);
+            font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+        }
+
+        .app-shell {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar-nav {
+            width: 260px;
+            flex-shrink: 0;
+            background: var(--sidebar-bg);
+            color: #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #1e293b;
+        }
+
+        .sidebar-brand {
+            padding: 20px 20px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .brand-badge {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #14b8a6, #0ea5e9);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #0f172a;
+            font-size: 1.1rem;
+        }
+
+        .nav-section-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #64748b;
+            padding: 16px 20px 6px;
+        }
+
+        .sidebar-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            margin: 2px 12px;
+            border-radius: 10px;
+            color: #cbd5e1;
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: all 0.15s ease;
+        }
+
+        .sidebar-link:hover {
+            background: var(--sidebar-hover);
+            color: #ffffff;
+        }
+
+        .sidebar-link.active {
+            background: rgba(20, 184, 166, 0.16);
+            color: #2dd4bf;
+            font-weight: 600;
+            box-shadow: inset 3px 0 0 #14b8a6;
+        }
+
+        .main-area {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            background: #ffffff;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 14px 24px;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        .page-body {
+            padding: 24px;
+            flex: 1;
+        }
+
+        .dash-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+        }
+
+        .status-pill {
+            display: inline-block;
+            border: none;
+            font-size: 0.76rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+
+        .status-paid {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .table thead th {
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            background-color: #f8fafc;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar-nav d-none d-lg-flex">
+        <div class="sidebar-brand d-flex align-items-center gap-2">
+            <span class="brand-badge"><i class="bi bi-scissors"></i></span>
+            <div>
+                <div class="fw-bold text-white lh-sm">Garment Studio</div>
+                <small class="text-secondary" style="font-size:0.72rem;">Production &amp; Sellings</small>
+            </div>
+        </div>
+
+        <div class="flex-grow-1 overflow-auto pb-4">
+            <div class="nav-section-label">Analytics &amp; Sales</div>
+            <a href="/" class="sidebar-link {% if request.path == '/' %}active{% endif %}">
+                <i class="bi bi-speedometer2"></i> Dashboard
+            </a>
+            <a href="/sales" class="sidebar-link {% if request.path == '/sales' %}active{% endif %}">
+                <i class="bi bi-bag-check"></i> Monthly Sellings
+            </a>
+
+            <div class="nav-section-label">Production &amp; Staff</div>
+            <a href="/work-entry" class="sidebar-link {% if request.path == '/work-entry' %}active{% endif %}">
+                <i class="bi bi-journal-plus"></i> Work Entry
+            </a>
+            <a href="/list" class="sidebar-link {% if request.path == '/list' %}active{% endif %}">
+                <i class="bi bi-people"></i> Workers List
+            </a>
+            <a href="/register" class="sidebar-link {% if request.path == '/register' %}active{% endif %}">
+                <i class="bi bi-person-plus"></i> Register Worker
+            </a>
+            <a href="/products" class="sidebar-link {% if request.path == '/products' %}active{% endif %}">
+                <i class="bi bi-tags"></i> Products &amp; Pricing
+            </a>
+
+            <div class="nav-section-label">Reports &amp; Billing</div>
+            <a href="/salary-report" class="sidebar-link {% if request.path == '/salary-report' %}active{% endif %}">
+                <i class="bi bi-file-earmark-bar-graph"></i> Salary Report
+            </a>
+            <a href="/reset-dates" class="sidebar-link" onclick="return confirm('Reset billing dates and clear billing amount for all Paid workers?')">
+                <i class="bi bi-arrow-repeat"></i> Reset Billing Dates
+            </a>
+        </div>
+    </aside>
+
+    <!-- Mobile Offcanvas Sidebar -->
+    <div class="offcanvas offcanvas-start text-bg-dark" tabindex="-1" id="mobileSidebar" style="background:#0f172a;width:260px;">
+        <div class="offcanvas-header border-bottom border-secondary">
+            <h5 class="offcanvas-title fw-bold"><i class="bi bi-scissors text-info me-2"></i>Garment Studio</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body px-0">
+            <div class="nav-section-label">Analytics &amp; Sales</div>
+            <a href="/" class="sidebar-link {% if request.path == '/' %}active{% endif %}"><i class="bi bi-speedometer2"></i> Dashboard</a>
+            <a href="/sales" class="sidebar-link {% if request.path == '/sales' %}active{% endif %}"><i class="bi bi-bag-check"></i> Monthly Sellings</a>
+            <div class="nav-section-label">Production &amp; Staff</div>
+            <a href="/work-entry" class="sidebar-link {% if request.path == '/work-entry' %}active{% endif %}"><i class="bi bi-journal-plus"></i> Work Entry</a>
+            <a href="/list" class="sidebar-link {% if request.path == '/list' %}active{% endif %}"><i class="bi bi-people"></i> Workers List</a>
+            <a href="/register" class="sidebar-link {% if request.path == '/register' %}active{% endif %}"><i class="bi bi-person-plus"></i> Register Worker</a>
+            <a href="/products" class="sidebar-link {% if request.path == '/products' %}active{% endif %}"><i class="bi bi-tags"></i> Products &amp; Pricing</a>
+            <div class="nav-section-label">Reports &amp; Billing</div>
+            <a href="/salary-report" class="sidebar-link {% if request.path == '/salary-report' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Salary Report</a>
+            <a href="/reset-dates" class="sidebar-link" onclick="return confirm('Reset billing dates for all Paid workers?')"><i class="bi bi-arrow-repeat"></i> Reset Billing Dates</a>
+        </div>
+    </div>
+
+    <!-- Main Content Column -->
+    <div class="main-area">
+        <header class="topbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar">
+                    <i class="bi bi-list fs-5"></i>
+                </button>
+                <div>
+                    <h5 class="mb-0 fw-bold">{% block page_title %}Dashboard{% endblock %}</h5>
+                    <small class="text-muted">{% block page_subtitle %}{% endblock %}</small>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                {% block header_actions %}{% endblock %}
+            </div>
+        </header>
+
+        <main class="page-body">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

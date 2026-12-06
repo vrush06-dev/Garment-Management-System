@@ -1,0 +1,25 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Excel data & generated reports (auto-created at runtime)
+*.xlsx
+*.xls
+reports/
+daily_reports/
+daily_reports.xlsx/
+
+# Editor / environment / local scratch logs
+.vscode/
+.env
+venv/
+.venv/
+abc.txt
+run_*.txt
+python_path.txt
+
+# PyInstaller artifacts
+build/
+dist/
+*.spec

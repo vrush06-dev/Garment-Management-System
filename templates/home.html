@@ -1,0 +1,1087 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Garment Studio{% endblock %}
+{% block page_title %}Monthly Sellings &amp; Production Dashboard{% endblock %}
+{% block page_subtitle %}Interactive overview of monthly garment sellings, production output, and worker billing{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+    .kpi-card {
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .kpi-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+    }
+    .kpi-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+    }
+    .kpi-label {
+        font-size: 0.76rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+    }
+    .kpi-value {
+        font-size: 1.6rem;
+        font-weight: 700;
+        line-height: 1.2;
+        margin: 4px 0;
+    }
+    .kpi-sub {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+    .chart-container {
+        position: relative;
+        height: 295px;
+        width: 100%;
+    }
+    .chart-container-sm {
+        position: relative;
+        height: 265px;
+        width: 100%;
+    }
+    .active-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #ccfbf1;
+        color: #115e59;
+        border: 1px solid #99f6e4;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .empty-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(2px);
+        border-radius: 12px;
+        text-align: center;
+        padding: 20px;
+        z-index: 5;
+    }
+    .chart-hint {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+    }
+</style>
+{% endblock %}
+
+{% block header_actions %}
+<button class="btn btn-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#saleModal">
+    <i class="bi bi-bag-plus me-1"></i>Record Sale
+</button>
+<button class="btn btn-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#productionModal">
+    <i class="bi bi-plus-circle me-1"></i>Log Production
+</button>
+<a id="btnDownloadDashboard" href="/download/dashboard-report" class="btn btn-outline-dark btn-sm">
+    <i class="bi bi-download me-1"></i>Download Report
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Interactive Filter Bar -->
+<div class="dash-card p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-muted mb-1">Year</label>
+            <select id="filterYear" class="form-select form-select-sm">
+                <option value="">All Years</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-muted mb-1">Month</label>
+            <select id="filterMonth" class="form-select form-select-sm">
+                <option value="">All Months</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Garment / Product</label>
+            <select id="filterProduct" class="form-select form-select-sm">
+                <option value="">All Garments</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold text-muted mb-1">Worker</label>
+            <select id="filterWorker" class="form-select form-select-sm">
+                <option value="">All Workers</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+            <button id="btnResetFilters" class="btn btn-outline-secondary btn-sm w-100">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+            </button>
+            <button id="btnRefresh" class="btn btn-outline-primary btn-sm" title="Refresh data">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+        </div>
+    </div>
+    <div id="activeFilterChips" class="d-flex flex-wrap gap-2 mt-2 d-none"></div>
+</div>
+
+<!-- KPI Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dash-card kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="kpi-label">Garment Production</div>
+                    <div class="kpi-value text-primary" id="kpiProducedQty">0 pcs</div>
+                    <div class="kpi-sub">
+                        Labor Cost: <strong id="kpiProdCost">₹0.00</strong> · <span id="kpiProdEntries">0</span> entries
+                    </div>
+                </div>
+                <div class="kpi-icon" style="background:#eef2ff;color:#4f46e5;">
+                    <i class="bi bi-boxes"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dash-card kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="kpi-label">Monthly Sellings (Revenue)</div>
+                    <div class="kpi-value text-success" id="kpiSalesRev">₹0.00</div>
+                    <div class="kpi-sub">
+                        Sold: <strong id="kpiSoldQty">0 pcs</strong> · <span id="kpiSalesEntries">0</span> orders
+                    </div>
+                </div>
+                <div class="kpi-icon" style="background:#ecfdf5;color:#059669;">
+                    <i class="bi bi-graph-up-arrow"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dash-card kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="kpi-label">Net Margin (Sales - Cost)</div>
+                    <div class="kpi-value" id="kpiNetMargin">₹0.00</div>
+                    <div class="kpi-sub">
+                        Active Workers: <strong id="kpiActiveWorkers">0</strong>
+                    </div>
+                </div>
+                <div class="kpi-icon" style="background:#fef3c7;color:#d97706;">
+                    <i class="bi bi-wallet2"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="dash-card kpi-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="kpi-label">Pending Balances</div>
+                    <div class="kpi-value text-danger" id="kpiPendingWorker">₹0.00</div>
+                    <div class="kpi-sub">
+                        Worker Billing Due · Sales Pending: <strong id="kpiPendingSales">₹0.00</strong>
+                    </div>
+                </div>
+                <div class="kpi-icon" style="background:#ffe4e6;color:#e11d48;">
+                    <i class="bi bi-hourglass-split"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Primary Charts Row -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-8">
+        <div class="dash-card p-3 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div>
+                    <h6 class="fw-bold mb-0">Monthly Sellings vs. Garment Production</h6>
+                    <span class="chart-hint">Click any month bar to filter the dashboard to that month</span>
+                </div>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-primary active" id="modeQtyBtn">Units (Pieces)</button>
+                    <button type="button" class="btn btn-outline-primary" id="modeAmtBtn">Amount (₹)</button>
+                </div>
+            </div>
+            <div class="chart-container position-relative">
+                <canvas id="monthlyComparisonChart"></canvas>
+                <div id="monthlyChartEmpty" class="empty-overlay d-none">
+                    <i class="bi bi-bar-chart-line fs-2 text-muted mb-2"></i>
+                    <div class="fw-semibold">No monthly production or sellings recorded yet</div>
+                    <div class="small text-muted mb-2">Add products, register workers, and record production or sales to visualize monthly trends.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+        <div class="dash-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div>
+                    <h6 class="fw-bold mb-0">Garment Production by Product</h6>
+                    <span class="chart-hint">Click a slice to filter by garment</span>
+                </div>
+            </div>
+            <div class="chart-container position-relative">
+                <canvas id="productBreakdownChart"></canvas>
+                <div id="productChartEmpty" class="empty-overlay d-none">
+                    <i class="bi bi-pie-chart fs-2 text-muted mb-1"></i>
+                    <div class="small text-muted">No production data yet</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Secondary Charts Row -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="dash-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div>
+                    <h6 class="fw-bold mb-0">Monthly Sellings Revenue &amp; Margin Trend</h6>
+                    <span class="chart-hint">Tracks monthly sales revenue vs. garment production cost</span>
+                </div>
+                <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#saleModal">
+                    <i class="bi bi-plus-lg"></i> Add Sale
+                </button>
+            </div>
+            <div class="chart-container-sm position-relative">
+                <canvas id="salesTrendChart"></canvas>
+                <div id="salesChartEmpty" class="empty-overlay d-none">
+                    <i class="bi bi-bag-check fs-2 text-success mb-2"></i>
+                    <div class="fw-semibold">No garment sellings recorded yet</div>
+                    <div class="small text-muted mb-2">Record your monthly garment sales to see revenue &amp; margin trends.</div>
+                    <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#saleModal">
+                        <i class="bi bi-bag-plus me-1"></i>Record First Sale
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="dash-card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div>
+                    <h6 class="fw-bold mb-0">Top Workers by Garment Output</h6>
+                    <span class="chart-hint">Click any worker bar to inspect their output</span>
+                </div>
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#productionModal">
+                    <i class="bi bi-plus-lg"></i> Log Work
+                </button>
+            </div>
+            <div class="chart-container-sm position-relative">
+                <canvas id="workerOutputChart"></canvas>
+                <div id="workerChartEmpty" class="empty-overlay d-none">
+                    <i class="bi bi-people fs-2 text-muted mb-1"></i>
+                    <div class="small text-muted">No worker production logs yet</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Interactive Data Explorer -->
+<div class="dash-card p-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <ul class="nav nav-pills" id="dataTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-prod-btn" data-bs-toggle="pill" data-bs-target="#tab-prod" type="button">
+                    Production Logs <span class="badge bg-light text-dark ms-1" id="badgeProdCount">0</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-sales-btn" data-bs-toggle="pill" data-bs-target="#tab-sales" type="button">
+                    Sellings Ledger <span class="badge bg-light text-dark ms-1" id="badgeSalesCount">0</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-workers-btn" data-bs-toggle="pill" data-bs-target="#tab-workers" type="button">
+                    Workers Summary <span class="badge bg-light text-dark ms-1" id="badgeWorkersCount">0</span>
+                </button>
+            </li>
+        </ul>
+
+        <div class="input-group input-group-sm" style="max-width: 280px;">
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input type="text" id="tableSearch" class="form-control" placeholder="Search worker, product, buyer...">
+        </div>
+    </div>
+
+    <div class="tab-content">
+        <div class="tab-pane fade show active" id="tab-prod">
+            <div class="table-responsive" style="max-height: 360px;">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="sticky-top">
+                        <tr>
+                            <th>Date</th>
+                            <th>Worker</th>
+                            <th>Garment / Product</th>
+                            <th class="text-end">Quantity (pcs)</th>
+                            <th class="text-end">Rate (₹)</th>
+                            <th class="text-end">Subtotal (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="prodTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="tab-sales">
+            <div class="table-responsive" style="max-height: 360px;">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="sticky-top">
+                        <tr>
+                            <th>Date</th>
+                            <th>Garment / Product</th>
+                            <th>Buyer / Client</th>
+                            <th class="text-end">Quantity</th>
+                            <th class="text-end">Unit Price (₹)</th>
+                            <th class="text-end">Total (₹)</th>
+                            <th class="text-center">Status (Click to Toggle)</th>
+                            <th class="text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="salesTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="tab-workers">
+            <div class="table-responsive" style="max-height: 360px;">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="sticky-top">
+                        <tr>
+                            <th>ID</th>
+                            <th>Worker Name</th>
+                            <th>Assigned Garment / Product</th>
+                            <th class="text-end">Current Billing (₹)</th>
+                            <th>Next Billing Date</th>
+                            <th class="text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="workersTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Record Sale Modal -->
+<div class="modal fade" id="saleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="bi bi-bag-plus me-2"></i>Record Garment Selling</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="saleForm">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Sale Date</label>
+                            <input type="date" id="saleDate" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Payment Status</label>
+                            <select id="saleStatus" class="form-select">
+                                <option value="Paid">Paid</option>
+                                <option value="Pending">Pending</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Garment / Product</label>
+                            <input type="text" id="saleProduct" list="garmentProductList" class="form-control" placeholder="Enter or pick a garment product" required>
+                            <datalist id="garmentProductList"></datalist>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Buyer / Client Name</label>
+                            <input type="text" id="saleBuyer" class="form-control" placeholder="Client or store name">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Quantity (pcs)</label>
+                            <input type="number" id="saleQty" class="form-control" min="1" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Unit Selling Price (₹)</label>
+                            <input type="number" id="salePrice" class="form-control" min="0" step="0.01" placeholder="0.00" required>
+                        </div>
+                        <div class="col-12">
+                            <div class="alert alert-success py-2 mb-0 d-flex justify-content-between align-items-center">
+                                <span class="small fw-semibold">Calculated Sale Total:</span>
+                                <strong id="saleTotalPreview">₹0.00</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success px-4">Save Sale</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Log Production Modal -->
+<div class="modal fade" id="productionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-boxes me-2"></i>Log Garment Production</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="productionForm">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Production Date</label>
+                            <input type="date" id="prodDate" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Worker</label>
+                            <select id="prodWorker" class="form-select" required>
+                                <option value="">Select Worker</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Assigned Garment / Product</label>
+                            <input type="text" id="prodProduct" class="form-control" readonly placeholder="Auto-filled">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Rate per Piece (₹)</label>
+                            <input type="text" id="prodRate" class="form-control" readonly placeholder="0.00">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Quantity Produced (pcs)</label>
+                            <input type="number" id="prodQty" class="form-control" min="1" required>
+                        </div>
+                        <div class="col-12">
+                            <div class="alert alert-primary py-2 mb-0 d-flex justify-content-between align-items-center">
+                                <span class="small fw-semibold">Worker Billing Subtotal:</span>
+                                <strong id="prodTotalPreview">₹0.00</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4">Save Production</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div id="dashToast" class="toast align-items-center text-bg-dark border-0" role="alert">
+        <div class="d-flex">
+            <div class="toast-body" id="dashToastBody">Updated</div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    let dashboardData = {{ dashboard_data | tojson }};
+    let chartMode = 'qty';
+    const charts = {};
+
+    const palette = [
+        '#4f46e5', '#059669', '#d97706', '#e11d48',
+        '#0284c7', '#7c3aed', '#0d9488', '#ea580c', '#64748b'
+    ];
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function fmtNum(n) {
+        return Number(n || 0).toLocaleString('en-IN');
+    }
+
+    function fmtCurrency(n) {
+        return '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function showToast(msg) {
+        document.getElementById('dashToastBody').textContent = msg;
+        bootstrap.Toast.getOrCreateInstance(document.getElementById('dashToast')).show();
+    }
+
+    function getActiveFilters() {
+        return {
+            year: document.getElementById('filterYear').value,
+            month: document.getElementById('filterMonth').value,
+            product: document.getElementById('filterProduct').value,
+            worker: document.getElementById('filterWorker').value
+        };
+    }
+
+    function updateDownloadLink() {
+        const f = getActiveFilters();
+        const params = new URLSearchParams();
+        if (f.year) params.set('year', f.year);
+        if (f.month) params.set('month', f.month);
+        if (f.product) params.set('product', f.product);
+        if (f.worker) params.set('worker', f.worker);
+        const qs = params.toString();
+        document.getElementById('btnDownloadDashboard').href = '/download/dashboard-report' + (qs ? '?' + qs : '');
+    }
+
+    async function fetchAndRenderDashboard() {
+        const f = getActiveFilters();
+        const params = new URLSearchParams();
+        if (f.year) params.set('year', f.year);
+        if (f.month) params.set('month', f.month);
+        if (f.product) params.set('product', f.product);
+        if (f.worker) params.set('worker', f.worker);
+
+        const res = await fetch('/api/dashboard?' + params.toString());
+        if (!res.ok) {
+            showToast('Failed to load dashboard data');
+            return;
+        }
+        dashboardData = await res.json();
+        renderAll();
+    }
+
+    function populateFilterSelects() {
+        const current = getActiveFilters();
+        const filters = dashboardData.filters;
+
+        const yearSel = document.getElementById('filterYear');
+        yearSel.innerHTML = '<option value="">All Years</option>' +
+            filters.years.map(y => `<option value="${escapeHtml(y)}">${escapeHtml(y)}</option>`).join('');
+        yearSel.value = current.year;
+
+        const monthSel = document.getElementById('filterMonth');
+        monthSel.innerHTML = '<option value="">All Months</option>' +
+            filters.months.map(m => `<option value="${escapeHtml(m.value)}">${escapeHtml(m.label)}</option>`).join('');
+        monthSel.value = current.month;
+
+        const prodSel = document.getElementById('filterProduct');
+        prodSel.innerHTML = '<option value="">All Garments</option>' +
+            filters.products.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+        prodSel.value = current.product;
+
+        const workerSel = document.getElementById('filterWorker');
+        workerSel.innerHTML = '<option value="">All Workers</option>' +
+            filters.workers.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
+        workerSel.value = current.worker;
+
+        const prodWorkerSel = document.getElementById('prodWorker');
+        const prevProdWorker = prodWorkerSel.value;
+        prodWorkerSel.innerHTML = '<option value="">Select Worker</option>' +
+            filters.workers.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
+        if (prevProdWorker) prodWorkerSel.value = prevProdWorker;
+
+        document.getElementById('garmentProductList').innerHTML =
+            filters.products.map(p => `<option value="${escapeHtml(p)}"></option>`).join('');
+    }
+
+    function renderFilterChips() {
+        const f = getActiveFilters();
+        const container = document.getElementById('activeFilterChips');
+        const chips = [];
+        if (f.year) chips.push({ key: 'filterYear', label: `Year: ${f.year}` });
+        if (f.month) chips.push({ key: 'filterMonth', label: `Month: ${f.month}` });
+        if (f.product) chips.push({ key: 'filterProduct', label: `Garment: ${f.product}` });
+        if (f.worker) chips.push({ key: 'filterWorker', label: `Worker: ${f.worker}` });
+
+        if (!chips.length) {
+            container.classList.add('d-none');
+            container.innerHTML = '';
+            return;
+        }
+        container.classList.remove('d-none');
+        container.innerHTML = chips.map(c =>
+            `<span class="active-chip" onclick="clearSingleFilter('${c.key}')">${escapeHtml(c.label)} <i class="bi bi-x"></i></span>`
+        ).join('');
+    }
+
+    function clearSingleFilter(selectId) {
+        document.getElementById(selectId).value = '';
+        fetchAndRenderDashboard();
+    }
+
+    function renderKpis() {
+        const k = dashboardData.kpis;
+        document.getElementById('kpiProducedQty').textContent = fmtNum(k.total_produced_qty) + ' pcs';
+        document.getElementById('kpiProdCost').textContent = fmtCurrency(k.total_production_cost);
+        document.getElementById('kpiProdEntries').textContent = fmtNum(k.production_entries);
+
+        document.getElementById('kpiSalesRev').textContent = fmtCurrency(k.total_sales_revenue);
+        document.getElementById('kpiSoldQty').textContent = fmtNum(k.total_sold_qty) + ' pcs';
+        document.getElementById('kpiSalesEntries').textContent = fmtNum(k.sales_entries);
+
+        const marginEl = document.getElementById('kpiNetMargin');
+        marginEl.textContent = fmtCurrency(k.net_margin);
+        marginEl.className = 'kpi-value ' + (k.net_margin >= 0 ? 'text-success' : 'text-danger');
+        document.getElementById('kpiActiveWorkers').textContent = fmtNum(k.active_workers);
+
+        document.getElementById('kpiPendingWorker').textContent = fmtCurrency(k.pending_worker_billing);
+        document.getElementById('kpiPendingSales').textContent = fmtCurrency(k.pending_sales_amount);
+    }
+
+    function renderMonthlyComparisonChart() {
+        const monthly = dashboardData.monthly || [];
+        document.getElementById('monthlyChartEmpty').classList.toggle('d-none', monthly.length > 0);
+        const selectedMonth = document.getElementById('filterMonth').value;
+        const labels = monthly.map(m => m.label);
+
+        const prodSeries = monthly.map(m => chartMode === 'qty' ? m.produced_qty : m.production_cost);
+        const salesSeries = monthly.map(m => chartMode === 'qty' ? m.sold_qty : m.sales_revenue);
+
+        const prodColors = monthly.map(m =>
+            !selectedMonth || m.month === selectedMonth ? 'rgba(79, 70, 229, 0.88)' : 'rgba(79, 70, 229, 0.25)'
+        );
+        const salesColors = monthly.map(m =>
+            !selectedMonth || m.month === selectedMonth ? 'rgba(5, 150, 105, 0.88)' : 'rgba(5, 150, 105, 0.25)'
+        );
+
+        if (charts.monthly) charts.monthly.destroy();
+        charts.monthly = new Chart(document.getElementById('monthlyComparisonChart'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: chartMode === 'qty' ? 'Garments Produced (pcs)' : 'Production Labor Cost (₹)',
+                        data: prodSeries,
+                        backgroundColor: prodColors,
+                        borderRadius: 6,
+                        maxBarThickness: 42
+                    },
+                    {
+                        label: chartMode === 'qty' ? 'Garments Sold (pcs)' : 'Monthly Sellings (₹)',
+                        data: salesSeries,
+                        backgroundColor: salesColors,
+                        borderRadius: 6,
+                        maxBarThickness: 42
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                onClick: (_, elements) => {
+                    if (!elements.length || !monthly.length) return;
+                    const idx = elements[0].index;
+                    const clickedMonth = monthly[idx].month;
+                    const monthSel = document.getElementById('filterMonth');
+                    monthSel.value = (monthSel.value === clickedMonth) ? '' : clickedMonth;
+                    fetchAndRenderDashboard();
+                },
+                plugins: {
+                    legend: { position: 'top' },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const val = ctx.parsed.y;
+                                return `${ctx.dataset.label}: ${chartMode === 'qty' ? fmtNum(val) + ' pcs' : fmtCurrency(val)}`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { callback: (v) => chartMode === 'qty' ? fmtNum(v) : '₹' + fmtNum(v) }
+                    }
+                }
+            }
+        });
+    }
+
+    function renderProductBreakdownChart() {
+        const items = (dashboardData.by_product || []).filter(p => p.produced_qty > 0);
+        document.getElementById('productChartEmpty').classList.toggle('d-none', items.length > 0);
+
+        if (charts.product) charts.product.destroy();
+        charts.product = new Chart(document.getElementById('productBreakdownChart'), {
+            type: 'doughnut',
+            data: {
+                labels: items.map(i => i.product),
+                datasets: [{
+                    data: items.map(i => i.produced_qty),
+                    backgroundColor: items.map((_, idx) => palette[idx % palette.length]),
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '60%',
+                onClick: (_, elements) => {
+                    if (!elements.length || !items.length) return;
+                    const prod = items[elements[0].index].product;
+                    const sel = document.getElementById('filterProduct');
+                    sel.value = (sel.value === prod) ? '' : prod;
+                    fetchAndRenderDashboard();
+                },
+                plugins: {
+                    legend: { position: 'bottom', labels: { boxWidth: 12 } },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const item = items[ctx.dataIndex];
+                                return `${item.product}: ${fmtNum(item.produced_qty)} pcs (${fmtCurrency(item.production_cost)})`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function renderSalesTrendChart() {
+        const monthly = dashboardData.monthly || [];
+        const hasSales = (dashboardData.sales_logs || []).length > 0;
+        document.getElementById('salesChartEmpty').classList.toggle('d-none', hasSales);
+
+        if (charts.salesTrend) charts.salesTrend.destroy();
+        charts.salesTrend = new Chart(document.getElementById('salesTrendChart'), {
+            type: 'line',
+            data: {
+                labels: monthly.map(m => m.label),
+                datasets: [
+                    {
+                        label: 'Sellings Revenue (₹)',
+                        data: monthly.map(m => m.sales_revenue),
+                        borderColor: '#059669',
+                        backgroundColor: 'rgba(5, 150, 105, 0.12)',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 4
+                    },
+                    {
+                        label: 'Production Cost (₹)',
+                        data: monthly.map(m => m.production_cost),
+                        borderColor: '#4f46e5',
+                        fill: false,
+                        tension: 0.3,
+                        pointRadius: 4
+                    },
+                    {
+                        label: 'Net Margin (₹)',
+                        data: monthly.map(m => m.net_margin),
+                        borderColor: '#d97706',
+                        borderDash: [5, 4],
+                        fill: false,
+                        tension: 0.3,
+                        pointRadius: 3
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top' },
+                    tooltip: {
+                        callbacks: { label: (ctx) => `${ctx.dataset.label}: ${fmtCurrency(ctx.parsed.y)}` }
+                    }
+                },
+                scales: { y: { ticks: { callback: (v) => '₹' + fmtNum(v) } } }
+            }
+        });
+    }
+
+    function renderWorkerOutputChart() {
+        const workers = dashboardData.by_worker || [];
+        document.getElementById('workerChartEmpty').classList.toggle('d-none', workers.length > 0);
+
+        if (charts.workers) charts.workers.destroy();
+        charts.workers = new Chart(document.getElementById('workerOutputChart'), {
+            type: 'bar',
+            data: {
+                labels: workers.map(w => w.worker),
+                datasets: [{
+                    label: 'Clothes Produced (pcs)',
+                    data: workers.map(w => w.produced_qty),
+                    backgroundColor: workers.map((_, idx) => palette[idx % palette.length]),
+                    borderRadius: 6,
+                    maxBarThickness: 28
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                onClick: (_, elements) => {
+                    if (!elements.length || !workers.length) return;
+                    const wName = workers[elements[0].index].worker;
+                    const sel = document.getElementById('filterWorker');
+                    sel.value = (sel.value === wName) ? '' : wName;
+                    fetchAndRenderDashboard();
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => {
+                                const w = workers[ctx.dataIndex];
+                                return `${fmtNum(w.produced_qty)} pcs · Billing: ${fmtCurrency(w.production_cost)}`;
+                            }
+                        }
+                    }
+                },
+                scales: { x: { beginAtZero: true, ticks: { callback: (v) => fmtNum(v) } } }
+            }
+        });
+    }
+
+    function renderTables() {
+        const q = (document.getElementById('tableSearch').value || '').trim().toLowerCase();
+
+        const prodRows = (dashboardData.production_logs || []).filter(r =>
+            !q || `${r.date} ${r.worker} ${r.product}`.toLowerCase().includes(q)
+        );
+        document.getElementById('badgeProdCount').textContent = prodRows.length;
+        document.getElementById('prodTableBody').innerHTML = prodRows.length
+            ? prodRows.map(r => `
+                <tr>
+                    <td>${escapeHtml(r.date)}</td>
+                    <td class="fw-semibold">${escapeHtml(r.worker)}</td>
+                    <td><span class="badge bg-primary-subtle text-primary">${escapeHtml(r.product)}</span></td>
+                    <td class="text-end fw-semibold">${fmtNum(r.quantity)}</td>
+                    <td class="text-end">${fmtCurrency(r.rate)}</td>
+                    <td class="text-end fw-bold">${fmtCurrency(r.subtotal)}</td>
+                </tr>`).join('')
+            : `<tr><td colspan="6" class="text-center text-muted py-4">No production entries recorded yet.</td></tr>`;
+
+        const salesRows = (dashboardData.sales_logs || []).filter(r =>
+            !q || `${r.date} ${r.product} ${r.buyer} ${r.status}`.toLowerCase().includes(q)
+        );
+        document.getElementById('badgeSalesCount').textContent = salesRows.length;
+        document.getElementById('salesTableBody').innerHTML = salesRows.length
+            ? salesRows.map(r => {
+                const isPaid = String(r.status).toLowerCase() === 'paid';
+                return `
+                <tr>
+                    <td>${escapeHtml(r.date)}</td>
+                    <td><span class="badge bg-success-subtle text-success">${escapeHtml(r.product)}</span></td>
+                    <td>${escapeHtml(r.buyer)}</td>
+                    <td class="text-end fw-semibold">${fmtNum(r.quantity)}</td>
+                    <td class="text-end">${fmtCurrency(r.unit_price)}</td>
+                    <td class="text-end fw-bold">${fmtCurrency(r.total_amount)}</td>
+                    <td class="text-center">
+                        <button class="status-pill border-0 ${isPaid ? 'status-paid' : 'status-pending'}" style="cursor:pointer" onclick="toggleSaleStatus(${r.sale_id})">
+                            ${escapeHtml(r.status)}
+                        </button>
+                    </td>
+                    <td class="text-center">
+                        <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deleteSale(${r.sale_id})" title="Delete sale">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('')
+            : `<tr><td colspan="8" class="text-center text-muted py-4">No sales recorded yet. Click <strong>Record Sale</strong> to add monthly sellings.</td></tr>`;
+
+        const workerRows = (dashboardData.workers_summary || []).filter(r =>
+            !q || `${r.name} ${r.product} ${r.status}`.toLowerCase().includes(q)
+        );
+        document.getElementById('badgeWorkersCount').textContent = workerRows.length;
+        document.getElementById('workersTableBody').innerHTML = workerRows.length
+            ? workerRows.map(r => {
+                const isPaid = String(r.status).toLowerCase() === 'paid';
+                return `
+                <tr>
+                    <td>#${escapeHtml(r.id)}</td>
+                    <td class="fw-semibold">${escapeHtml(r.name)}</td>
+                    <td><span class="badge bg-secondary-subtle text-dark">${escapeHtml(r.product)}</span></td>
+                    <td class="text-end fw-bold">${fmtCurrency(r.billing)}</td>
+                    <td>${escapeHtml(r.next_billing)}</td>
+                    <td class="text-center">
+                        <span class="status-pill ${isPaid ? 'status-paid' : 'status-pending'}">${escapeHtml(r.status)}</span>
+                    </td>
+                </tr>`;
+            }).join('')
+            : `<tr><td colspan="6" class="text-center text-muted py-4">No workers registered yet.</td></tr>`;
+    }
+
+    function renderAll() {
+        populateFilterSelects();
+        updateDownloadLink();
+        renderFilterChips();
+        renderKpis();
+        renderMonthlyComparisonChart();
+        renderProductBreakdownChart();
+        renderSalesTrendChart();
+        renderWorkerOutputChart();
+        renderTables();
+    }
+
+    async function toggleSaleStatus(saleId) {
+        const res = await fetch(`/api/sales/${saleId}/toggle`, { method: 'PATCH' });
+        if (res.ok) {
+            showToast('Sale payment status updated');
+            await fetchAndRenderDashboard();
+        }
+    }
+
+    async function deleteSale(saleId) {
+        if (!confirm('Delete this sale record?')) return;
+        const res = await fetch(`/api/sales/${saleId}`, { method: 'DELETE' });
+        if (res.ok) {
+            showToast('Sale record deleted');
+            await fetchAndRenderDashboard();
+        }
+    }
+
+    function updateSalePreview() {
+        const qty = Number(document.getElementById('saleQty').value || 0);
+        const price = Number(document.getElementById('salePrice').value || 0);
+        document.getElementById('saleTotalPreview').textContent = fmtCurrency(qty * price);
+    }
+
+    function updateProdPreview() {
+        const worker = document.getElementById('prodWorker').value;
+        const map = dashboardData.meta.worker_product_map || {};
+        const rates = dashboardData.meta.product_rates || {};
+        const product = map[worker] || '';
+        const rate = rates[product] ?? 0;
+        const qty = Number(document.getElementById('prodQty').value || 0);
+        document.getElementById('prodProduct').value = product;
+        document.getElementById('prodRate').value = Number(rate).toFixed(2);
+        document.getElementById('prodTotalPreview').textContent = fmtCurrency(qty * rate);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        document.getElementById('saleDate').value = todayStr;
+        document.getElementById('prodDate').value = todayStr;
+
+        ['filterYear', 'filterMonth', 'filterProduct', 'filterWorker'].forEach(id => {
+            document.getElementById(id).addEventListener('change', fetchAndRenderDashboard);
+        });
+
+        document.getElementById('btnResetFilters').addEventListener('click', () => {
+            ['filterYear', 'filterMonth', 'filterProduct', 'filterWorker'].forEach(id => {
+                document.getElementById(id).value = '';
+            });
+            document.getElementById('tableSearch').value = '';
+            fetchAndRenderDashboard();
+        });
+
+        document.getElementById('btnRefresh').addEventListener('click', fetchAndRenderDashboard);
+        document.getElementById('tableSearch').addEventListener('input', renderTables);
+
+        document.getElementById('modeQtyBtn').addEventListener('click', () => {
+            chartMode = 'qty';
+            document.getElementById('modeQtyBtn').classList.add('btn-primary', 'active');
+            document.getElementById('modeQtyBtn').classList.remove('btn-outline-primary');
+            document.getElementById('modeAmtBtn').classList.remove('btn-primary', 'active');
+            document.getElementById('modeAmtBtn').classList.add('btn-outline-primary');
+            renderMonthlyComparisonChart();
+        });
+
+        document.getElementById('modeAmtBtn').addEventListener('click', () => {
+            chartMode = 'amt';
+            document.getElementById('modeAmtBtn').classList.add('btn-primary', 'active');
+            document.getElementById('modeAmtBtn').classList.remove('btn-outline-primary');
+            document.getElementById('modeQtyBtn').classList.remove('btn-primary', 'active');
+            document.getElementById('modeQtyBtn').classList.add('btn-outline-primary');
+            renderMonthlyComparisonChart();
+        });
+
+        document.getElementById('saleProduct').addEventListener('change', (e) => {
+            const rates = dashboardData.meta.product_rates || {};
+            if (rates[e.target.value] !== undefined && !document.getElementById('salePrice').value) {
+                document.getElementById('salePrice').value = rates[e.target.value];
+                updateSalePreview();
+            }
+        });
+        document.getElementById('saleQty').addEventListener('input', updateSalePreview);
+        document.getElementById('salePrice').addEventListener('input', updateSalePreview);
+
+        document.getElementById('prodWorker').addEventListener('change', updateProdPreview);
+        document.getElementById('prodQty').addEventListener('input', updateProdPreview);
+
+        document.getElementById('saleForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                date: document.getElementById('saleDate').value,
+                product: document.getElementById('saleProduct').value,
+                buyer: document.getElementById('saleBuyer').value,
+                quantity: Number(document.getElementById('saleQty').value),
+                unit_price: Number(document.getElementById('salePrice').value),
+                status: document.getElementById('saleStatus').value
+            };
+            const res = await fetch('/api/sales', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                bootstrap.Modal.getInstance(document.getElementById('saleModal')).hide();
+                e.target.reset();
+                document.getElementById('saleDate').value = todayStr;
+                updateSalePreview();
+                showToast('Sale recorded and dashboard updated');
+                await fetchAndRenderDashboard();
+            } else {
+                const err = await res.json();
+                alert(err.error || 'Could not save sale');
+            }
+        });
+
+        document.getElementById('productionForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                date: document.getElementById('prodDate').value,
+                worker_name: document.getElementById('prodWorker').value,
+                quantity: Number(document.getElementById('prodQty').value)
+            };
+            const res = await fetch('/api/production', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                bootstrap.Modal.getInstance(document.getElementById('productionModal')).hide();
+                e.target.reset();
+                document.getElementById('prodDate').value = todayStr;
+                updateProdPreview();
+                showToast('Production entry saved and dashboard updated');
+                await fetchAndRenderDashboard();
+            } else {
+                const err = await res.json();
+                alert(err.error || 'Could not save production entry');
+            }
+        });
+
+        renderAll();
+    });
+</script>
+{% endblock %}

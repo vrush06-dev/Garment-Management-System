@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Register Worker - Garment Studio{% endblock %}
+{% block page_title %}Register New Worker{% endblock %}
+{% block page_subtitle %}Onboard a worker and assign their garment product &amp; monthly billing cycle{% endblock %}
+
+{% block header_actions %}
+<a href="/list" class="btn btn-outline-secondary btn-sm"><i class="bi bi-people me-1"></i>View Workers List</a>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-7">
+        <div class="dash-card p-4">
+            <form method="POST">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted">Worker ID (Auto)</label>
+                        <input type="text" class="form-control" value="{{ next_id }}" readonly>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label small fw-semibold text-muted">Full Name</label>
+                        <input type="text" name="name" class="form-control" placeholder="Enter worker full name" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Gender</label>
+                        <select name="gender" class="form-select" required>
+                            <option value="">-- Select Gender --</option>
+                            <option>Male</option>
+                            <option>Female</option>
+                            <option>Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Mobile Number</label>
+                        <input type="text" name="mobile" class="form-control" pattern="^[789]\d{9}$" title="Must be 10 digits and start with 7, 8, or 9" placeholder="10-digit mobile" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold text-muted">Address</label>
+                        <textarea name="address" class="form-control" rows="2" placeholder="Worker address" required></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Joining Date</label>
+                        <input type="date" name="start_date" id="regStartDate" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-muted">Assigned Product</label>
+                        <select name="product" class="form-select" required>
+                            <option value="">-- Select Product --</option>
+                            {% for product in products %}
+                                <option value="{{ product }}">{{ product }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if not products %}
+                            <small class="text-danger d-block mt-1">No products available yet. <a href="/products">Add products first</a>.</small>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="d-flex justify-content-end gap-2 mt-4">
+                    <a href="/list" class="btn btn-light">Cancel</a>
+                    <button type="submit" class="btn btn-success px-4"><i class="bi bi-check-lg me-1"></i>Register Worker</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    document.getElementById('regStartDate').value = new Date().toISOString().slice(0, 10);
+</script>
+{% endblock %}

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Products &amp; Pricing - Garment Studio{% endblock %}
+{% block page_title %}Products &amp; Pricing{% endblock %}
+{% block page_subtitle %}Add garment products, update piece rates, or remove discontinued items{% endblock %}
+
+{% block content %}
+{% if msg %}
+<div class="alert alert-{{ msg_type or 'info' }} alert-dismissible fade show" role="alert">
+    {{ msg }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="dash-card p-4 mb-4">
+    <h6 class="fw-bold mb-3"><i class="bi bi-plus-circle text-success me-2"></i>Add New Garment / Product</h6>
+    <form method="post" class="row g-3 align-items-end">
+        <input type="hidden" name="action" value="add">
+        <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold text-muted">Product Name</label>
+            <input type="text" name="pname" class="form-control" placeholder="Enter product / operation name" required>
+        </div>
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold text-muted">Rate per Piece (₹)</label>
+            <input type="number" name="rate" class="form-control" placeholder="0.00" step="0.01" min="0" required>
+        </div>
+        <div class="col-12 col-md-2">
+            <button type="submit" class="btn btn-success w-100"><i class="bi bi-plus-lg me-1"></i>Add</button>
+        </div>
+    </form>
+</div>
+
+<div class="dash-card p-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">Existing Products ({{ products|length }})</h6>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Product Name</th>
+                    <th>Current Rate (₹)</th>
+                    <th>Update Price</th>
+                    <th class="text-center">Delete</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if products %}
+                    {% for p in products %}
+                    <tr>
+                        <td class="fw-semibold">{{ p[0] }}</td>
+                        <td class="fw-bold text-success">₹{{ "%.2f"|format(p[1]) }}</td>
+                        <td>
+                            <form method="post" class="d-flex align-items-center gap-2" style="max-width: 280px;">
+                                <input type="hidden" name="action" value="update">
+                                <input type="hidden" name="update_product" value="{{ p[0] }}">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">₹</span>
+                                    <input type="number" name="rate" class="form-control" value="{{ '%.2f'|format(p[1]) }}" step="0.01" min="0" required>
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="bi bi-check2-circle me-1"></i>Update Price
+                                    </button>
+                                </div>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <form method="post" class="d-inline">
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="delete_product" value="{{ p[0] }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Delete {{ p[0] }}?')">
+                                    <i class="bi bi-trash me-1"></i>Delete
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="4" class="text-center text-muted py-5">
+                            <i class="bi bi-tags fs-2 d-block mb-2"></i>
+                            No products added yet. Use the form above to add your first garment product.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

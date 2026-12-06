@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Workers List - Garment Studio{% endblock %}
+{% block page_title %}Workers Directory &amp; Billing{% endblock %}
+{% block page_subtitle %}View all registered workers, update payment status, or download report{% endblock %}
+
+{% block header_actions %}
+<a href="/register" class="btn btn-primary btn-sm">
+    <i class="bi bi-person-plus me-1"></i>Register Worker
+</a>
+<a href="/download/workers?format=xlsx" class="btn btn-success btn-sm">
+    <i class="bi bi-file-earmark-excel me-1"></i>Download Report (.xlsx)
+</a>
+<a href="/download/workers?format=csv" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-filetype-csv me-1"></i>CSV
+</a>
+<a href="/reset-dates" class="btn btn-outline-danger btn-sm" onclick="return confirm('Reset billing dates and clear billing for all Paid workers?')">
+    <i class="bi bi-arrow-repeat me-1"></i>Reset Paid Dates
+</a>
+{% endblock %}
+
+{% block content %}
+{% if msg %}
+<div class="alert alert-{{ msg_type or 'info' }} alert-dismissible fade show" role="alert">
+    {{ msg }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="dash-card p-3">
+            <div class="small text-muted fw-semibold text-uppercase">Total Workers</div>
+            <div class="fs-4 fw-bold mt-1">{{ stats.total }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="dash-card p-3">
+            <div class="small text-muted fw-semibold text-uppercase">Pending Workers</div>
+            <div class="fs-4 fw-bold text-warning mt-1">{{ stats.pending_count }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="dash-card p-3">
+            <div class="small text-muted fw-semibold text-uppercase">Paid Workers</div>
+            <div class="fs-4 fw-bold text-success mt-1">{{ stats.paid_count }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="dash-card p-3">
+            <div class="small text-muted fw-semibold text-uppercase">Pending Billing Total</div>
+            <div class="fs-4 fw-bold text-danger mt-1">₹{{ "%.2f"|format(stats.pending_billing) }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="dash-card p-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="input-group input-group-sm" style="max-width: 300px;">
+            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+            <input type="text" id="workerSearch" class="form-control" placeholder="Search name, mobile, product...">
+        </div>
+        <select id="statusFilter" class="form-select form-select-sm" style="max-width: 180px;">
+            <option value="">All Statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Paid">Paid</option>
+        </select>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="workersTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Full Name</th>
+                    <th>Gender</th>
+                    <th>Mobile</th>
+                    <th>Address</th>
+                    <th>Joining Date</th>
+                    <th>Next Billing</th>
+                    <th>Product</th>
+                    <th class="text-end">Billing (₹)</th>
+                    <th class="text-center">Status</th>
+                    <th class="text-center">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if workers %}
+                    {% for w in workers %}
+                    <tr data-status="{{ w.status }}">
+                        <td>#{{ w.id }}</td>
+                        <td class="fw-semibold">{{ w.name }}</td>
+                        <td>{{ w.gender }}</td>
+                        <td>{{ w.mobile }}</td>
+                        <td class="small text-muted">{{ w.address }}</td>
+                        <td>{{ w.joining_date }}</td>
+                        <td>{{ w.next_billing }}</td>
+                        <td><span class="badge bg-primary-subtle text-primary">{{ w.product }}</span></td>
+                        <td class="text-end fw-bold">₹{{ "%.2f"|format(w.billing) }}</td>
+                        <td class="text-center">
+                            <form method="post" action="/workers/{{ w.id }}/toggle-status" class="d-inline">
+                                <button type="submit" class="status-pill {{ 'status-paid' if w.status|lower == 'paid' else 'status-pending' }}" title="Click to toggle Paid/Pending">
+                                    {{ w.status }}
+                                </button>
+                            </form>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <a href="/salary-report?worker_name={{ w.name | urlencode }}" class="btn btn-outline-primary btn-sm py-0 px-2" title="View Salary Report">
+                                <i class="bi bi-file-earmark-text"></i>
+                            </a>
+                            <form method="post" action="/workers/{{ w.id }}/delete" class="d-inline" onsubmit="return confirm('Delete worker {{ w.name }}?')">
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete Worker">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="11" class="text-center text-muted py-5">
+                            <i class="bi bi-people fs-2 d-block mb-2"></i>
+                            No workers registered yet. <a href="/register">Register your first worker</a>.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function filterWorkersTable() {
+        const q = (document.getElementById('workerSearch').value || '').toLowerCase();
+        const st = (document.getElementById('statusFilter').value || '').toLowerCase();
+        document.querySelectorAll('#workersTable tbody tr[data-status]').forEach(row => {
+            const textMatch = !q || row.textContent.toLowerCase().includes(q);
+            const statusMatch = !st || row.dataset.status.toLowerCase() === st;
+            row.style.display = (textMatch && statusMatch) ? '' : 'none';
+        });
+    }
+    document.getElementById('workerSearch').addEventListener('input', filterWorkersTable);
+    document.getElementById('statusFilter').addEventListener('change', filterWorkersTable);
+</script>
+{% endblock %}

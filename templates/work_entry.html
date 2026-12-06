@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}Work Entry - Garment Studio{% endblock %}
+{% block page_title %}Daily Work Entry{% endblock %}
+{% block page_subtitle %}Record daily garment production per worker and view or download salary reports{% endblock %}
+
+{% block header_actions %}
+<a href="/salary-report" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-bar-graph me-1"></i>Full Salary Report</a>
+{% endblock %}
+
+{% block content %}
+{% if msg %}
+<div class="alert alert-{{ msg_type or 'info' }} alert-dismissible fade show" role="alert">
+    {{ msg }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="dash-card p-4 mb-4">
+    <h6 class="fw-bold mb-3"><i class="bi bi-plus-circle text-primary me-2"></i>Log Worker Production</h6>
+    <form method="POST" class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold text-muted">Worker Name</label>
+            <select id="worker_name" name="worker_name" class="form-select" required onchange="updateProduct()">
+                <option value="">Select Worker</option>
+                {% for worker in workers %}
+                    <option value="{{ worker }}">{{ worker }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-semibold text-muted">Product</label>
+            <input type="text" id="product" name="product" class="form-control" readonly placeholder="Auto-filled">
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-muted">Date</label>
+            <input type="date" id="entry_date" name="entry_date" class="form-control" required>
+        </div>
+
+        <div class="col-6 col-md-3">
+            <label class="form-label small fw-semibold text-muted">Quantity (pcs)</label>
+            <input type="number" name="quantity" class="form-control" min="1" placeholder="Enter quantity" required>
+        </div>
+
+        {% if not workers %}
+        <div class="col-12">
+            <div class="alert alert-warning py-2 mb-0 small">
+                No workers registered yet. <a href="/register">Register a worker</a> to start logging production.
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="col-12 d-flex justify-content-end gap-2 mt-2">
+            <button type="submit" class="btn btn-success px-4" {% if not workers %}disabled{% endif %}>
+                <i class="bi bi-save me-1"></i>Save Entry
+            </button>
+        </div>
+    </form>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-5">
+        <div class="dash-card p-4 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-person-lines-fill text-primary me-2"></i>View Worker Salary Report</h6>
+            <form method="get" action="/salary-report" class="row g-3">
+                <div class="col-12">
+                    <label class="form-label small fw-semibold text-muted">Select Worker</label>
+                    <select name="worker_name" class="form-select" required>
+                        <option value="">Select Worker</option>
+                        {% for worker in workers %}
+                            <option value="{{ worker }}">{{ worker }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 d-flex gap-2">
+                    <button class="btn btn-primary flex-grow-1" type="submit">
+                        <i class="bi bi-eye me-1"></i>View on Web Page
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="dash-card p-4 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-calendar-range text-success me-2"></i>Filter Salary Report by Date Range</h6>
+            <form method="get" action="/salary-report" class="row g-3">
+                <div class="col-12 col-md-4">
+                    <label class="form-label small fw-semibold text-muted">Select Worker</label>
+                    <select name="worker_name" class="form-select">
+                        <option value="">All Workers</option>
+                        {% for name in workers %}
+                        <option value="{{ name }}">{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-semibold text-muted">From Date</label>
+                    <input type="date" name="from_date" class="form-control" required>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label small fw-semibold text-muted">To Date</label>
+                    <input type="date" name="to_date" class="form-control" required>
+                </div>
+                <div class="col-12 d-flex gap-2">
+                    <button type="submit" class="btn btn-success flex-grow-1">
+                        <i class="bi bi-funnel me-1"></i>View Filtered Report
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const workerProductMap = {{ worker_product_map | tojson }};
+    function updateProduct() {
+        const selectedWorker = document.getElementById('worker_name').value;
+        document.getElementById('product').value = workerProductMap[selectedWorker] || '';
+    }
+    document.getElementById('entry_date').value = new Date().toISOString().slice(0, 10);
+</script>
+{% endblock %}
