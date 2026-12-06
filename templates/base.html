@@ -193,11 +193,15 @@
             <a href="/reset-dates" class="sidebar-link" onclick="return confirm('Reset billing dates and clear billing amount for all Paid workers?')">
                 <i class="bi bi-arrow-repeat"></i> Reset Billing Dates
             </a>
+            <a href="/account" class="sidebar-link {% if request.path == '/account' %}active{% endif %}">
+                <i class="bi bi-shield-lock"></i> Account &amp; Security
+            </a>
         </div>
 
         <div class="p-3 border-top border-secondary border-opacity-25">
             <div class="d-flex align-items-center justify-content-between mb-2 px-1">
                 <span class="small text-secondary"><i class="bi bi-person-circle me-1"></i>{{ session.get('admin_user', 'admin') }}</span>
+                <span class="badge bg-secondary text-light" style="font-size:0.68rem;">{{ session.get('admin_role', 'Admin') }}</span>
             </div>
             <a href="/logout" class="btn btn-outline-light btn-sm w-100">
                 <i class="bi bi-box-arrow-right me-1"></i>Logout
@@ -223,6 +227,7 @@
             <div class="nav-section-label">Reports &amp; Billing</div>
             <a href="/salary-report" class="sidebar-link {% if request.path == '/salary-report' %}active{% endif %}"><i class="bi bi-file-earmark-bar-graph"></i> Salary Report</a>
             <a href="/reset-dates" class="sidebar-link" onclick="return confirm('Reset billing dates for all Paid workers?')"><i class="bi bi-arrow-repeat"></i> Reset Billing Dates</a>
+            <a href="/account" class="sidebar-link {% if request.path == '/account' %}active{% endif %}"><i class="bi bi-shield-lock"></i> Account &amp; Security</a>
             <hr class="border-secondary mx-3">
             <a href="/logout" class="sidebar-link text-danger"><i class="bi bi-box-arrow-right"></i> Logout ({{ session.get('admin_user', 'admin') }})</a>
         </div>

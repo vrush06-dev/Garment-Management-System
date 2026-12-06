@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Account &amp; Security - Garment Studio{% endblock %}
+{% block page_title %}Account &amp; Security{% endblock %}
+{% block page_subtitle %}Change your admin/owner username and password, or create a new login account{% endblock %}
+
+{% block content %}
+{% if msg %}
+<div class="alert alert-{{ msg_type or 'info' }} alert-dismissible fade show" role="alert">
+    {{ msg }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="row g-4 mb-4">
+    <!-- Change Current Username & Password -->
+    <div class="col-12 col-lg-6">
+        <div class="dash-card p-4 h-100">
+            <h6 class="fw-bold mb-1"><i class="bi bi-key text-primary me-2"></i>Change Username &amp; Password</h6>
+            <p class="small text-muted mb-3">Signed in as <strong>{{ current_user }}</strong></p>
+
+            <form method="POST" action="/account">
+                <input type="hidden" name="action" value="update">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">Current Password</label>
+                    <input type="password" name="current_password" class="form-control" placeholder="Verify current password" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted">New Username</label>
+                    <input type="text" name="new_username" class="form-control" value="{{ current_user }}" placeholder="Enter new username" required>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold text-muted">New Password</label>
+                        <input type="password" name="new_password" class="form-control" placeholder="New password" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold text-muted">Confirm Password</label>
+                        <input type="password" name="confirm_password" class="form-control" placeholder="Repeat password" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-check2-circle me-1"></i>Update Username &amp; Password
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Create New Admin / Owner Account -->
+    <div class="col-12 col-lg-6">
+        <div class="dash-card p-4 h-100">
+            <h6 class="fw-bold mb-1"><i class="bi bi-person-plus-fill text-success me-2"></i>Create New Username &amp; Password</h6>
+            <p class="small text-muted mb-3">Add a separate login for the shop owner or another admin.</p>
+
+            <form method="POST" action="/account">
+                <input type="hidden" name="action" value="create">
+                <div class="row g-2 mb-3">
+                    <div class="col-7">
+                        <label class="form-label small fw-semibold text-muted">New Username</label>
+                        <input type="text" name="username" class="form-control" placeholder="e.g. owner" required>
+                    </div>
+                    <div class="col-5">
+                        <label class="form-label small fw-semibold text-muted">Role</label>
+                        <select name="role" class="form-select">
+                            <option value="Owner">Owner</option>
+                            <option value="Admin">Admin</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold text-muted">Password</label>
+                        <input type="password" name="password" class="form-control" placeholder="Create password" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold text-muted">Confirm Password</label>
+                        <input type="password" name="confirm_password" class="form-control" placeholder="Repeat password" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success w-100 mt-4">
+                    <i class="bi bi-person-check me-1"></i>Create New Account
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Registered Accounts List -->
+<div class="dash-card p-3">
+    <h6 class="fw-bold mb-3">Registered Admin &amp; Owner Accounts ({{ accounts|length }})</h6>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Username</th>
+                    <th>Role</th>
+                    <th>Created Date</th>
+                    <th class="text-center">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for acc in accounts %}
+                <tr>
+                    <td class="fw-semibold">
+                        {{ acc.username }}
+                        {% if acc.is_current %}
+                        <span class="badge bg-info-subtle text-dark ms-1">Current Session</span>
+                        {% endif %}
+                    </td>
+                    <td><span class="badge bg-secondary-subtle text-dark">{{ acc.role }}</span></td>
+                    <td>{{ acc.created_at }}</td>
+                    <td class="text-center">
+                        {% if acc.is_current %}
+                            <span class="text-muted small">Active</span>
+                        {% elif accounts|length <= 1 %}
+                            <span class="text-muted small">Primary</span>
+                        {% else %}
+                            <form method="POST" action="/account" class="d-inline" onsubmit="return confirm('Remove login account {{ acc.username }}?')">
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="target_username" value="{{ acc.username }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">
+                                    <i class="bi bi-trash me-1"></i>Remove
+                                </button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

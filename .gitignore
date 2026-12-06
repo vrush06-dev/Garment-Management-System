@@ -10,11 +10,12 @@ reports/
 daily_reports/
 daily_reports.xlsx/
 
-# Editor / environment / local scratch logs
+# Editor / environment / local config & scratch logs
 .vscode/
 .env
 venv/
 .venv/
+admin_config.json
 abc.txt
 run_*.txt
 python_path.txt

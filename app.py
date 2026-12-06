@@ -1,8 +1,9 @@
 from flask import Flask, render_template, request, redirect, jsonify, send_file, url_for, session
+from werkzeug.security import generate_password_hash, check_password_hash
 import os
 import io
+import json
 import glob
-import hmac
 import subprocess
 from urllib.parse import quote
 import pandas as pd
@@ -19,8 +20,52 @@ from utils import open_excel_file
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "garment-studio-dev-secret-key")
 
-ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "123")
+# File paths
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+WORKERS_FILE = os.path.join(BASE_DIR, "workers.xlsx")
+PRODUCTS_FILE = os.path.join(BASE_DIR, "products.xlsx")
+SALES_FILE = os.path.join(BASE_DIR, "sales.xlsx")
+REPORTS_FOLDER = os.path.join(BASE_DIR, "reports")
+DAILY_REPORT_FOLDER = os.path.join(BASE_DIR, "daily_reports.xlsx")
+ADMIN_FILE = os.path.join(BASE_DIR, "admin_config.json")
+
+DEFAULT_ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
+DEFAULT_ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "123")
+
+
+def load_admin_accounts():
+    if os.path.exists(ADMIN_FILE):
+        try:
+            with open(ADMIN_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            accounts = data.get("accounts", {})
+            if isinstance(accounts, dict) and accounts:
+                return accounts
+        except Exception:
+            pass
+
+    accounts = {
+        DEFAULT_ADMIN_USERNAME: {
+            "password_hash": generate_password_hash(DEFAULT_ADMIN_PASSWORD),
+            "role": "Admin",
+            "created_at": datetime.today().strftime("%Y-%m-%d"),
+        }
+    }
+    save_admin_accounts(accounts)
+    return accounts
+
+
+def save_admin_accounts(accounts):
+    with open(ADMIN_FILE, "w", encoding="utf-8") as f:
+        json.dump({"accounts": accounts}, f, indent=2)
+
+
+def verify_admin_credentials(username, password):
+    accounts = load_admin_accounts()
+    record = accounts.get(username)
+    if record and check_password_hash(record.get("password_hash", ""), password):
+        return True, record.get("role", "Admin")
+    return False, None
 
 
 def is_safe_next_url(target):
@@ -55,9 +100,11 @@ def login():
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
-        if hmac.compare_digest(username, ADMIN_USERNAME) and hmac.compare_digest(password, ADMIN_PASSWORD):
+        ok, role = verify_admin_credentials(username, password)
+        if ok:
             session["admin_logged_in"] = True
-            session["admin_user"] = ADMIN_USERNAME
+            session["admin_user"] = username
+            session["admin_role"] = role
             return redirect(next_url)
         error = "Invalid username or password."
         return render_template("login.html", error=error, next_url=next_url, username=username), 401
@@ -71,13 +118,92 @@ def logout():
     session.clear()
     return redirect(url_for("login", logged_out=1))
 
-# File paths
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-WORKERS_FILE = os.path.join(BASE_DIR, "workers.xlsx")
-PRODUCTS_FILE = os.path.join(BASE_DIR, "products.xlsx")
-SALES_FILE = os.path.join(BASE_DIR, "sales.xlsx")
-REPORTS_FOLDER = os.path.join(BASE_DIR, "reports")
-DAILY_REPORT_FOLDER = os.path.join(BASE_DIR, "daily_reports.xlsx")
+
+@app.route("/account", methods=["GET", "POST"])
+def manage_account():
+    accounts = load_admin_accounts()
+    current_user = session.get("admin_user", DEFAULT_ADMIN_USERNAME)
+
+    if request.method == "POST":
+        action = request.form.get("action")
+
+        if action == "update":
+            current_password = request.form.get("current_password") or ""
+            new_username = (request.form.get("new_username") or "").strip()
+            new_password = request.form.get("new_password") or ""
+            confirm_password = request.form.get("confirm_password") or ""
+
+            ok, _ = verify_admin_credentials(current_user, current_password)
+            if not ok:
+                return redirect(url_for("manage_account", msg="Current password is incorrect.", msg_type="danger"))
+            if not new_username or not new_password:
+                return redirect(url_for("manage_account", msg="New username and new password are required.", msg_type="danger"))
+            if new_password != confirm_password:
+                return redirect(url_for("manage_account", msg="New password and confirmation do not match.", msg_type="danger"))
+            if new_username != current_user and new_username in accounts:
+                return redirect(url_for("manage_account", msg=f"Username '{new_username}' already exists.", msg_type="warning"))
+
+            existing_info = accounts.pop(current_user, {})
+            accounts[new_username] = {
+                "password_hash": generate_password_hash(new_password),
+                "role": existing_info.get("role", "Admin"),
+                "created_at": existing_info.get("created_at", datetime.today().strftime("%Y-%m-%d")),
+            }
+            save_admin_accounts(accounts)
+            session["admin_user"] = new_username
+            return redirect(url_for("manage_account", msg=f"Updated credentials for '{new_username}'.", msg_type="success"))
+
+        if action == "create":
+            new_user = (request.form.get("username") or "").strip()
+            new_pwd = request.form.get("password") or ""
+            confirm_pwd = request.form.get("confirm_password") or ""
+            role = (request.form.get("role") or "Owner").strip()
+            if role not in ("Admin", "Owner"):
+                role = "Owner"
+
+            if not new_user or not new_pwd:
+                return redirect(url_for("manage_account", msg="Username and password are required.", msg_type="danger"))
+            if new_pwd != confirm_pwd:
+                return redirect(url_for("manage_account", msg="Password and confirmation do not match.", msg_type="danger"))
+            if new_user in accounts:
+                return redirect(url_for("manage_account", msg=f"Account '{new_user}' already exists.", msg_type="warning"))
+
+            accounts[new_user] = {
+                "password_hash": generate_password_hash(new_pwd),
+                "role": role,
+                "created_at": datetime.today().strftime("%Y-%m-%d"),
+            }
+            save_admin_accounts(accounts)
+            return redirect(url_for("manage_account", msg=f"Created new {role} account '{new_user}'.", msg_type="success"))
+
+        if action == "delete":
+            target_user = (request.form.get("target_username") or "").strip()
+            if len(accounts) <= 1:
+                return redirect(url_for("manage_account", msg="Cannot delete the last remaining account.", msg_type="danger"))
+            if target_user == current_user:
+                return redirect(url_for("manage_account", msg="Cannot delete the currently signed-in account.", msg_type="warning"))
+            if target_user in accounts:
+                accounts.pop(target_user)
+                save_admin_accounts(accounts)
+                return redirect(url_for("manage_account", msg=f"Deleted account '{target_user}'.", msg_type="success"))
+            return redirect(url_for("manage_account", msg="Account not found.", msg_type="warning"))
+
+    account_list = [
+        {
+            "username": uname,
+            "role": info.get("role", "Admin"),
+            "created_at": info.get("created_at", "-"),
+            "is_current": uname == current_user,
+        }
+        for uname, info in accounts.items()
+    ]
+    return render_template(
+        "account.html",
+        accounts=account_list,
+        current_user=current_user,
+        msg=request.args.get("msg", ""),
+        msg_type=request.args.get("msg_type", "info"),
+    )
 
 os.makedirs(REPORTS_FOLDER, exist_ok=True)
 
