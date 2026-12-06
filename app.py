@@ -1,7 +1,8 @@
-from flask import Flask, render_template, request, redirect, jsonify, send_file, url_for
+from flask import Flask, render_template, request, redirect, jsonify, send_file, url_for, session
 import os
 import io
 import glob
+import hmac
 import subprocess
 from urllib.parse import quote
 import pandas as pd
@@ -16,6 +17,59 @@ from urllib.parse import unquote
 from utils import open_excel_file
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "garment-studio-dev-secret-key")
+
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "123")
+
+
+def is_safe_next_url(target):
+    return bool(target and target.startswith("/") and not target.startswith("//"))
+
+
+@app.before_request
+def require_admin_login():
+    open_endpoints = {"login", "static"}
+    if request.endpoint in open_endpoints:
+        return None
+    if not session.get("admin_logged_in"):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Authentication required"}), 401
+        next_path = request.full_path.rstrip("?")
+        if next_path and next_path != "/":
+            return redirect(url_for("login", next=next_path))
+        return redirect(url_for("login"))
+    return None
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if session.get("admin_logged_in"):
+        return redirect(url_for("home"))
+
+    error = ""
+    next_url = request.args.get("next") or request.form.get("next") or "/"
+    if not is_safe_next_url(next_url):
+        next_url = "/"
+
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        if hmac.compare_digest(username, ADMIN_USERNAME) and hmac.compare_digest(password, ADMIN_PASSWORD):
+            session["admin_logged_in"] = True
+            session["admin_user"] = ADMIN_USERNAME
+            return redirect(next_url)
+        error = "Invalid username or password."
+        return render_template("login.html", error=error, next_url=next_url, username=username), 401
+
+    logged_out = request.args.get("logged_out") == "1"
+    return render_template("login.html", error=error, next_url=next_url, logged_out=logged_out, username="")
+
+
+@app.route("/logout", methods=["GET", "POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("login", logged_out=1))
 
 # File paths
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
